@@ -123,13 +123,11 @@ export function useTextSearch({ location, radiusKm, openNowOnly = true, mallPlac
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = null;
       abortRef.current?.abort();
-      setIsLoading(false);
-      if (!text.trim()) {
-        setResults([]);
-        setMatch({ intent: null, broadened: false });
-        setError(null);
-        return;
-      }
+      setResults([]);
+      setMatch({ intent: null, broadened: false });
+      setError(null);
+      setIsLoading(Boolean(text.trim()));
+      if (!text.trim()) return;
       timerRef.current = setTimeout(() => executeSearch(text), DEBOUNCE_MS);
     },
     [executeSearch],

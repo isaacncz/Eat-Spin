@@ -89,6 +89,7 @@ export interface ListScreenProps {
   onAddPlace: () => void;
   onAddSuggestedPlace: (name: string) => void;
   onRemovePlace: (id: string) => void;
+  onShufflePlaces: () => void;
   onClearPlaces: () => void;
 
   favourites: FavouriteEntry[];
@@ -132,6 +133,7 @@ export function ListScreen({
   onAddPlace,
   onAddSuggestedPlace,
   onRemovePlace,
+  onShufflePlaces,
   onClearPlaces,
   favourites,
   nearbyFavourites,
@@ -293,6 +295,13 @@ export function ListScreen({
             <LoaderPinwheel size={22} strokeWidth={2.5} aria-hidden="true" />
             {openWheelLabel}
           </ArcadeButton>
+
+          {!room && places.length > 1 && (
+            <button type="button" onClick={onShufflePlaces} disabled={isReadOnly}
+              className="min-h-11 rounded-xl border-2 border-brand-ink bg-white font-heading font-semibold text-brand-ink hover:bg-brand-linen">
+              ↻ Shuffle list
+            </button>
+          )}
 
           {places.length === 0 ? (
             <EmptyListCard

@@ -210,8 +210,9 @@ export const foodCategories: FoodCategoryConfig[] = [
   { id: 'bbq', name: 'BBQ', icon: '🔥', color: '#B33939' },
 ];
 
-/** Cuisine-only subset shown in the category selector UI. */
+/** Cuisine and dish subset shown in the category selector UI. */
 const CUISINE_IDS: ReadonlySet<FoodCategory> = new Set([
+  'soup',
   'western',
   'chinese',
   'malay',

@@ -628,10 +628,23 @@ const toFriendlyApiError = (response: Response, payload: GoogleNearbyResponse | 
 export const fetchNearbyGoogleRestaurants = async (
   options: FetchNearbyGoogleRestaurantsOptions
 ): Promise<Restaurant[]> => {
-  if (options.mallPlaceId && options.mallIdentity?.placeId === options.mallPlaceId) {
+  const insideMall = options.mallPlaceId && options.mallIdentity?.placeId === options.mallPlaceId;
+  const soupOnly = options.selectedCategories?.length === 1 && options.selectedCategories[0] === 'soup';
+  if (insideMall || (soupOnly && !options.mallPlaceId)) {
     // Load lazily: Text Search shares this module's normalization and field mask.
     const { searchPlacesByText } = await import('@/lib/googlePlacesTextSearch');
-    return searchPlacesByText({ ...options, textQuery: options.selectedCategories?.length ? `${options.selectedCategories.join(' ')} restaurants` : 'restaurants', openNowOnly: false });
+    const textQuery = options.selectedCategories?.length
+      ? `${options.selectedCategories.join(' ')} restaurants` : 'restaurants';
+    const matches = await searchPlacesByText({
+      ...options, textQuery, maxResults: options.maxResults ?? DEFAULT_MAX_RESULTS, openNowOnly: false,
+    });
+    // A dish query can find a tenant whose name doesn't mention the dish.
+    // Treat query-only evidence as weak, below explicit name and type matches.
+    if (!soupOnly) return matches;
+    return matches.map(place => ({
+      ...place,
+      categoryEvidence: mergeCategoryEvidence(place.categoryEvidence ?? {}, ['soup'], 'weak'),
+    }));
   }
   const apiKey = getGoogleApiKey();
   const maxResultCount = Math.max(1, Math.min(options.maxResults ?? DEFAULT_MAX_RESULTS, 20));
@@ -699,7 +712,7 @@ export const fetchNearbyGoogleRestaurants = async (
   // Google matched the type, so confidence is high; the evidence map stays honest
   // (a requested category with no other signal is only weak).
   if (options.selectedCategories && options.selectedCategories.length > 0) {
-    const requested = options.selectedCategories;
+    const requested = options.selectedCategories.filter(category => category !== 'soup');
     return restaurants.map((restaurant) => {
       const existing = new Set(restaurant.category);
       const enriched = [...restaurant.category, ...requested.filter((category) => !existing.has(category))];

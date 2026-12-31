@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo, useCallback, useImperativeHandle, type Ref } from 'react';
 import type { Restaurant } from '@/types';
-import { Loader2, Lock, MapPin, Heart, Volume2, VolumeX } from 'lucide-react';
+import { Loader2, Lock, MapPin, Heart, Shuffle, Volume2, VolumeX } from 'lucide-react';
 import gsap from 'gsap';
 import { playSpinTick, playSpinWin, playSpinStart, stopSpinAudio, setSpinSoundEnabled, unlockSpinAudio, triggerSpinHaptic } from '@/lib/spinAudio';
 import { ResultScreen, type ResultVisit } from '@/components/ResultScreen';
@@ -41,7 +41,7 @@ interface RouletteWheelProps {
   onSpinComplete: (restaurant: Restaurant) => void;
   isSpinning: boolean;
   setIsSpinning: (spinning: boolean) => void;
-  onShuffle: () => void;
+  onShuffle?: () => void;
   canSpin?: boolean;
   helperText?: string;
   spinButtonLabel?: string;
@@ -718,6 +718,18 @@ export function RouletteWheel({
       {/* Roulette Wheel */}
       <SpinSpotlight active={isSpinning}>
       <div ref={wheelScrollRef} className="relative mx-auto w-full max-w-[32.5rem] px-1 sm:px-3 overflow-hidden">
+        {onShuffle && restaurants.length > 1 && (
+          <button
+            type="button"
+            onClick={onShuffle}
+            disabled={isSpinning}
+            aria-label={totalCount > restaurants.length ? 'Shuffle for different options' : 'Shuffle order'}
+            className="absolute left-1 top-0 z-30 flex h-11 w-14 flex-col items-center justify-center rounded-2xl border-[3px] border-brand-ink bg-white font-heading text-[11px] font-bold leading-tight text-brand-ink hover:bg-brand-linen focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange disabled:opacity-50 sm:left-3"
+          >
+            <Shuffle size={16} strokeWidth={2.5} aria-hidden="true" />
+            Shuffle
+          </button>
+        )}
         {/* Sound: a corner icon so it does not take a row between the wheel and the Spin button. */}
         <button
           type="button"
@@ -899,19 +911,10 @@ export function RouletteWheel({
         <p className="text-sm text-eatspin-gray-1 text-center">{helperText}</p>
       )}
 
-      {totalCount > restaurants.length && (
-        <div className="text-center">
-          <p className="text-sm text-eatspin-gray-1 mb-2">
-            Showing {restaurants.length} of {totalCount} restaurants
-          </p>
-          <button
-            onClick={onShuffle}
-            disabled={isSpinning}
-            className="min-h-11 px-2 text-sm text-eatspin-orange font-medium hover:underline disabled:opacity-50"
-          >
-            ↻ Shuffle for different options
-          </button>
-        </div>
+      {onShuffle && totalCount > restaurants.length && (
+        <p className="text-sm text-eatspin-gray-1" aria-live="polite">
+          Showing {restaurants.length} of {totalCount} restaurants
+        </p>
       )}
 
       {/* Distance legend – compact list of restaurants sorted by proximity */}

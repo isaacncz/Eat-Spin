@@ -429,7 +429,10 @@ export const CATEGORY_SIGNALS: Partial<Record<FoodCategory, CategorySignals>> = 
 
   soup: {
     namePatterns: [
-      /\bsoup\b/i,
+      /\bsoups?\b/i,
+      /\b(?:ramen|laksa|soto|pho)\b/i,
+      /phở/iu,
+      /汤|湯/i,
       /\bsup\b/i,
       /bak[\s-]?kut[\s-]?teh/i,
       /herbal[\s-]?soup/i,
@@ -438,9 +441,8 @@ export const CATEGORY_SIGNALS: Partial<Record<FoodCategory, CategorySignals>> = 
       /tom[\s-]?yum/i,
       /sup[\s-]?tulang/i,
       /sup[\s-]?kambing/i,
-      /pho\b/i,
     ],
-    googleTypes: ['soup_restaurant'],
+    googleTypes: ['soup_restaurant', 'ramen_restaurant', 'pho_restaurant'],
   },
 
   breakfast: {

@@ -186,3 +186,18 @@ describe('craving search', () => {
     expect(result.restaurants.map((r) => r.name)).toEqual(['B', 'A']);
   });
 });
+
+it('looks for soup dishes directly and ranks named dishes above query-only matches', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ places: [
+    place('Corner Diner', 'restaurant'), place('Laksa House', 'restaurant'), place('Ramen Bar', 'ramen_restaurant'),
+  ] }));
+  const matches = await fetchNearbyGoogleRestaurants({
+    location: origin, radiusKm: 5, region: 'MY', language: 'en', selectedCategories: ['soup'],
+  });
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).textQuery).toBe('soup restaurants');
+  expect(reservePlacesCall).toHaveBeenCalledWith('text');
+  expect(matches.map(item => categoryMatchRank(item, ['soup']))).toEqual([1, 2, 3]);
+  for (const displayName of ['Sup Kambing', 'Phở', 'Tom Yum', 'Bak Kut Teh', '鱼汤']) {
+    expect(classifyPlace({ displayName })).toContain('soup');
+  }
+});

@@ -6,7 +6,7 @@ export interface MallIdentity { placeId: string; label: string; address: string 
 
 /** Candidate discovery area, never evidence of mall membership. */
 export const MALL_DISCOVERY_RADIUS_KM = 2;
-export const MALL_MEMBERSHIP_VERSION = 3;
+export const MALL_MEMBERSHIP_VERSION = 4;
 
 const normalizeAddress = (value: string) => value.normalize('NFKC').toLowerCase()
   .replace(/\bjln\b/g, 'jalan').replace(/\brd\b/g, 'road')

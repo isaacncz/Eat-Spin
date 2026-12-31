@@ -98,9 +98,9 @@ export function useNearbyRestaurants({
       ttlMs: toMs(ttlDays),
       movementThresholdKm,
       minResults: Math.max(1, Math.round(minResults)),
-      topResults: DEFAULT_TOP_RESULTS,
+      topResults: mallPlaceId ? Infinity : DEFAULT_TOP_RESULTS,
     };
-  }, []);
+  }, [mallPlaceId]);
 
   useEffect(() => {
     void runNearbyCacheCleanup().catch((cleanupError) => {

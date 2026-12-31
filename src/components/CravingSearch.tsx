@@ -7,7 +7,9 @@ import type { Restaurant } from '@/types';
 // Popular quick-search chips
 // ---------------------------------------------------------------------------
 
+const PAGE_SIZE = 6;
 const POPULAR_CHIPS = [
+  { label: '🍲 Soup', query: 'soup' },
   { label: '☕ Coffee', query: 'coffee' },
   { label: '🍗 Chicken Rice', query: 'chicken rice' },
   { label: '🧋 Bubble Tea', query: 'bubble tea' },
@@ -60,7 +62,7 @@ function estimateWalkTime(distanceKm: number | undefined): string {
 export const CravingSearch = memo(function CravingSearch({
   query,
   areaSearchAction,
-  onSearch,
+  onSearch: runSearch,
   results,
   isLoading,
   error,
@@ -72,8 +74,16 @@ export const CravingSearch = memo(function CravingSearch({
   onLetsGo,
   onClear,
 }: CravingSearchProps) {
+  const [page, setPage] = useState(0);
+  const resultHeading = useRef<HTMLParagraphElement>(null);
+  const changePage = (next: number) => {
+    setPage(next);
+    resultHeading.current?.focus({ preventScroll: true });
+    resultHeading.current?.scrollIntoView({ block: 'start' });
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   const [isFocused, setIsFocused] = useState(false);
+  const onSearch = (text: string) => { setPage(0); runSearch(text); };
   const showSuggestions = isFocused && !query && (recentSearches.length > 0);
 
   useEffect(() => {
@@ -186,7 +196,7 @@ export const CravingSearch = memo(function CravingSearch({
       )}
 
       {/* ── Empty state ───────────────────────────────────────── */}
-      {query && !isLoading && !error && results.length === 0 && (
+      {query.trim() && !isLoading && !error && results.length === 0 && (
         <div className="rounded-xl bg-gray-50 p-6 text-center">
           <p className="text-2xl">😕</p>
           <p className="mt-2 text-sm font-medium text-eatspin-gray-1">
@@ -202,7 +212,7 @@ export const CravingSearch = memo(function CravingSearch({
       {results.length > 0 && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-medium text-eatspin-gray-2">
+            <p ref={resultHeading} tabIndex={-1} className="scroll-mt-28 text-xs font-medium text-eatspin-gray-2">
               {results.length} place{results.length !== 1 ? 's' : ''} found
             </p>
             {matchLabel && (
@@ -214,7 +224,7 @@ export const CravingSearch = memo(function CravingSearch({
               </span>
             )}
           </div>
-          {results.map((r, i) => (
+          {results.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((r, i) => (
             <div
               key={r.id}
               className="animate-fade-in-up flex items-start gap-3 rounded-xl border-2 border-brand-ink
@@ -279,6 +289,15 @@ export const CravingSearch = memo(function CravingSearch({
               </div>
             </div>
           ))}
+          {results.length > PAGE_SIZE && (
+            <div className="flex items-center justify-between gap-2">
+              <Button variant="outline" disabled={!page} onClick={() => changePage(page - 1)}>Previous</Button>
+              <span aria-live="polite" className="text-sm font-semibold">
+                {page + 1} / {Math.ceil(results.length / PAGE_SIZE)}
+              </span>
+              <Button disabled={(page + 1) * PAGE_SIZE >= results.length} onClick={() => changePage(page + 1)}>Next places</Button>
+            </div>
+          )}
         </div>
       )}
     </div>

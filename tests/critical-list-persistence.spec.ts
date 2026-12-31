@@ -115,3 +115,13 @@ test('simultaneous legacy migration preserves the same list and place IDs', asyn
     }
   } finally { await context.close(); }
 });
+
+test('shuffle changes the saved order even for two places', async ({ page }) => {
+  await openList(page);
+  const first = page.getByRole('list', { name: 'Places on this list' }).getByRole('listitem').first();
+  await expect(first.getByRole('button', { name: 'Remove A' })).toBeVisible();
+  await page.getByRole('button', { name: /Shuffle list/ }).click();
+  await expect(first.getByRole('button', { name: 'Remove B' })).toBeVisible();
+  await openList(page);
+  await expect(first.getByRole('button', { name: 'Remove B' })).toBeVisible();
+});

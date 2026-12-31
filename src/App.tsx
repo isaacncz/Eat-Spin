@@ -50,6 +50,7 @@ import { applyServesFilters, SERVES_FILTERS, type ServesFilterId } from '@/lib/s
 import { getTimeOfDayFilters } from '@/lib/timeOfDayDefaults';
 import { GroupScreen } from '@/screens/GroupScreen';
 import { ListTools } from '@/screens/ListTools';
+import { drawWheel, shuffleOrder } from '@/lib/wheelChoices';
 import { ListScreen } from '@/screens/ListScreen';
 import { MeScreen } from '@/screens/MeScreen';
 import { rankMostVisited } from '@/lib/placeVisits';
@@ -71,7 +72,6 @@ type SpinTab = 'auto' | 'manual';
 const SPIN_REJECTION_STORAGE_KEY = 'eatspin:spin-rejections';
 const FIRST_RUN_ONBOARDING_SEEN_KEY = 'eatspin:first-run-onboarding-seen';
 const GROUP_SPIN_REPLAY_WINDOW_MS = 30_000;
-const REVIEW_PREVIEW_COUNT = 30;
 const SPIN_HISTORY_PREVIEW_COUNT = 8;
 /** Estimate travel time from straight-line distance using road detour factor. */
 const estimateTravelTime = (straightLineKm: number): string => {
@@ -193,6 +193,7 @@ function App() {
   const [currentMealTime, setCurrentMealTime] = useState<MealTime>('none');
   const [isPremium, setIsPremium] = useState(false);
   const wheelRef = useRef<RouletteWheelHandle>(null);
+  const wheelQueue = useRef<string[]>([]);
   const seededWheelKeyRef = useRef('');
   const [wheelRestaurants, setWheelRestaurants] = useState<Restaurant[]>([]);
   const [roundRemovedRestaurantIds, setRoundRemovedRestaurantIds] = useState<string[]>([]);
@@ -600,11 +601,11 @@ function App() {
     filteredRestaurants.filter((restaurant) => !roundRemovedRestaurantIds.includes(restaurant.id))
   ), [filteredRestaurants, roundRemovedRestaurantIds]);
 
-  const displayedRoundRestaurants = useMemo(() => (
-    showAllRoundRestaurants
-      ? roundRestaurants
-      : roundRestaurants.slice(0, REVIEW_PREVIEW_COUNT)
-  ), [roundRestaurants, showAllRoundRestaurants]);
+  const displayedRoundRestaurants = useMemo(() => {
+    if (!showAllRoundRestaurants) return wheelRestaurants;
+    const visible = new Set(wheelRestaurants.map(place => place.id));
+    return [...wheelRestaurants, ...roundRestaurants.filter(place => !visible.has(place.id))];
+  }, [roundRestaurants, wheelRestaurants, showAllRoundRestaurants]);
 
   const removeRestaurantForRound = useCallback((
     restaurantId: string,
@@ -956,6 +957,7 @@ function App() {
 
   const resetAutoWheel = () => {
     setShowSpinLimitWarning(false);
+    setShowAllRoundRestaurants(false);
     setRoundRemovedRestaurantIds([]);
     setPendingAutoRemovalId(null);
     setWheelRestaurants([]);
@@ -993,19 +995,13 @@ function App() {
     return handleAutoSpinStart();
   };
 
-  // Pick up to 12 of this round's places for the wheel, nearest first.
-  const sampleWheelRestaurants = () => {
-    const shuffled = [...roundRestaurants].sort(() => Math.random() - 0.5);
-    const sliced = shuffled.slice(0, 12);
-    return location
-      ? [...sliced].sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0))
-      : sliced;
-  };
-
-  // Shuffle wheel restaurants
   const shuffleWheel = () => {
     trackEvent('shuffle_wheel', { restaurant_count: roundRestaurants.length });
-    setWheelRestaurants(sampleWheelRestaurants());
+    const next = drawWheel(roundRestaurants, wheelQueue.current, wheelRestaurants);
+    wheelQueue.current = next.queue;
+    setPendingAutoRemovalId(null);
+    setShowAllRoundRestaurants(false);
+    setWheelRestaurants(next.choices);
   };
 
   // The Spin screen always shows a wheel. Fill it as soon as there are places, and fill it
@@ -1021,11 +1017,17 @@ function App() {
   useEffect(() => {
     if (appTab !== 'spin' || !searchCenter || isSpinning || roundRestaurants.length === 0) return;
     const roundIds = new Set(roundRestaurants.map((restaurant) => restaurant.id));
-    const isStale = wheelRestaurants.length === 0 || wheelRestaurants.some((restaurant) => !roundIds.has(restaurant.id));
+    const isStale = wheelRestaurants.length < Math.min(2, roundRestaurants.length) || wheelRestaurants.some((restaurant) => !roundIds.has(restaurant.id));
     if (!isStale && seededWheelKeyRef.current === wheelSeedKey) return;
+    // Removing one choice should leave the other slices alone while a spin is possible.
+    const refill = seededWheelKeyRef.current === wheelSeedKey && wheelRestaurants.length > 0;
     seededWheelKeyRef.current = wheelSeedKey;
     setPendingAutoRemovalId(null);
-    setWheelRestaurants(sampleWheelRestaurants());
+    const next = refill
+      ? drawWheel(roundRestaurants, wheelQueue.current, wheelRestaurants)
+      : drawWheel(roundRestaurants);
+    wheelQueue.current = next.queue;
+    setWheelRestaurants(next.choices);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appTab, isSpinning, searchCenter, roundRestaurants, wheelRestaurants, wheelSeedKey]);
 
@@ -1291,7 +1293,7 @@ function App() {
   }, [groupCurrentSpin, groupSpinNow, isGroupRoomActive]);
 
   const shuffleManualRestaurants = useCallback(() => {
-    const shuffledRestaurants = [...displayedManualRestaurants].sort(() => Math.random() - 0.5);
+    const shuffledRestaurants = shuffleOrder(displayedManualRestaurants);
     if (!setDisplayedManualRestaurants(shuffledRestaurants)) return;
     setManualSpinResult(null);
     setManualWheelKey((prev) => prev + 1);
@@ -1655,7 +1657,7 @@ function App() {
               <RoundReview
                 remainingCount={roundRestaurants.length}
                 restaurants={displayedRoundRestaurants}
-                previewCount={REVIEW_PREVIEW_COUNT}
+                previewCount={wheelRestaurants.length}
                 showAll={showAllRoundRestaurants}
                 onToggleShowAll={() => setShowAllRoundRestaurants((prev) => !prev)}
                 isFavourite={isFavouriteCheck}
@@ -1690,6 +1692,7 @@ function App() {
         {/* My list screen */}
         {appTab === 'list' && (
           <ListScreen
+            onShufflePlaces={shuffleManualRestaurants}
             tools={<ListTools inRoom={false}
               status={manualSaveError ? 'Save failed' : 'Saved on this device'}
               error={manualSaveError}
@@ -1750,9 +1753,7 @@ function App() {
                 onSpinComplete={handleManualSpinComplete}
                 isSpinning={isSpinning}
                 setIsSpinning={setIsSpinning}
-                onShuffle={() => {
-                  shuffleManualRestaurants();
-                }}
+                onShuffle={shuffleManualRestaurants}
                 canSpin={displayedManualRestaurants.length >= 2}
                 helperText={manualHelperText}
                 spinButtonLabel="Spin the Wheel!"
@@ -1836,7 +1837,7 @@ function App() {
               totalCount={groupWheelRestaurants.length} hideSpinButton resultPresentation="parent"
               onResultRevealed={handleGroupResultRevealed} onSpinComplete={handleGroupWheelComplete}
               isSpinning={isGroupSpinning} setIsSpinning={setIsGroupSpinning}
-              onShuffle={() => {}} canSpin={false} externalSpin={groupExternalSpin}
+              canSpin={false} externalSpin={groupExternalSpin}
             />}
             resultActions={groupStage === 'finished' && groupExternalSpin && <GroupResultActions
               key={groupEventKey} restaurant={groupExternalSpin.restaurant}

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 const mallId = 'sunway-pyramid';
 
-async function setup(page: Page, options: { unknown?: boolean; fail?: boolean; tenants?: number; withdrawFirst?: boolean; addressTenants?: boolean; paginated?: boolean; mixedVenues?: boolean } = {}) {
+async function setup(page: Page, options: { unknown?: boolean; fail?: boolean; tenants?: number; withdrawFirst?: boolean; addressTenants?: boolean; paginated?: boolean; pageSize?: number; mixedVenues?: boolean } = {}) {
   await page.clock.setFixedTime(new Date('2026-11-06T04:00:00Z'));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
@@ -34,7 +34,8 @@ async function setup(page: Page, options: { unknown?: boolean; fail?: boolean; t
     if (options.paginated && url.includes('places:searchText')) {
       const request = route.request().postDataJSON();
       const offset = request.pageToken ? Number(request.pageToken) : 0;
-      return route.fulfill({ json: { places: tenants.slice(offset, offset + 6), ...(offset + 6 < tenants.length ? { nextPageToken: String(offset + 6) } : {}) } });
+      const size = options.pageSize ?? 6;
+      return route.fulfill({ json: { places: tenants.slice(offset, offset + size), ...(offset + size < tenants.length ? { nextPageToken: String(offset + size) } : {}) } });
     }
     const mixedVenues = options.mixedVenues ? [
       { ...makePlace('fashion', 'Sushi Fashion Shop', [mallId]), types: ['clothing_store', 'food'], primaryType: 'clothing_store' },
@@ -195,6 +196,9 @@ test('scope controls fit phones and desktop and remain usable above the keyboard
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const bounds = await page.getByRole('button', { name: 'Inside this mall', exact: true }).boundingBox();
     expect(bounds!.height).toBeGreaterThanOrEqual(44);
+    const shuffle = page.getByRole('button', { name: 'Shuffle order' });
+    await expect(shuffle).toBeInViewport({ ratio: 1 });
+    expect((await shuffle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.screenshot({ path: `tmp/mall-preview/implemented-${width}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -292,4 +296,42 @@ test('mall tenants must be food venues in the wheel, cached results and food sea
   for (const name of ['Sushi Fashion Shop', 'Coffee Bank', 'Noodles Shop']) {
     await expect(page.getByText(name, { exact: true })).toHaveCount(0);
   }
+});
+
+test('shuffle cycles through more than 20 confirmed tenants six at a time', async ({ page }) => {
+  await setup(page, { tenants: 24, paginated: true, pageSize: 12 });
+  await selectMall(page);
+  await expect(page.getByText('Showing 6 of 24 restaurants')).toBeVisible();
+  await page.getByRole('button', { name: 'Review this round' }).click();
+  const round = page.getByRole('region', { name: 'Review this round' });
+  const seen = new Set<string>();
+  for (let i = 0; i < 4; i++) {
+    if (i) await page.getByRole('button', { name: /Shuffle for different options/ }).click();
+    const names = round.getByRole('button', { name: /^Remove Tenant/ });
+    await expect(names).toHaveCount(6);
+    for (const name of await names.evaluateAll(items => items.map(item => item.getAttribute('aria-label')!))) seen.add(name);
+  }
+  expect(seen.size).toBe(24);
+  await round.getByRole('button', { name: 'Show all 24' }).click();
+  await expect(round.getByRole('listitem')).toHaveCount(24);
+  await page.getByRole('button', { name: 'Search instead' }).click();
+  await page.getByLabel('Search for food').fill('noodles');
+  await expect(page.getByRole('heading', { name: /^Tenant/ })).toHaveCount(6);
+  await page.getByRole('button', { name: 'Next places' }).click();
+  await expect(page.getByText('Tenant 6', { exact: true })).toBeVisible();
+  await page.getByLabel('Search for food').fill('soup');
+  await expect(page.getByText('Tenant 6', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Tenant Noodles', { exact: true })).toBeVisible();
+});
+
+test('Soup filter searches inside the selected mall and small wheels still shuffle', async ({ page }) => {
+  await setup(page);
+  await selectMall(page);
+  await expect(page.getByRole('button', { name: /Shuffle order/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const request = page.waitForRequest(r => r.url().includes('places:searchText') && r.postDataJSON().textQuery.startsWith('soup restaurants in Sunway Pyramid'));
+  await page.getByRole('group', { name: 'Food type' }).getByRole('button', { name: /Soup/ }).click();
+  await request;
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /^Filters · Inside mall · 2 places/ })).toBeVisible();
 });
